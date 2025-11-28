@@ -1,0 +1,140 @@
+# ------------------
+# Config
+# Author: Finn Krämer, Pascal Grosch, Felix Moser
+# Beschreibung: Grundlegende Projekt Konfigurationen, sowie Prompts
+# ------------------
+
+# ------------------
+# Allgemeine Konfiguration
+# ------------------
+# agent: "gemma3n:e2b"              # Zum Testen
+agent: "gemma3:1b"
+startword: "Thomas"
+max_tokens: 50                # bestimmt max Länge der Antwort des LLM
+
+# ------------------
+# Audio-Einstellungen
+# ------------------
+sample_rate: 16000
+blocksize: 4000
+recording:
+  timeout_seconds: 10         # Maximale Aufnahmelänge in Sekunden
+  silence_chunks_needed: 6    # Anzahl stiller Blöcke, um Aufnahme zu beenden 
+  silence_threshold: 8000     # mind. Lautstärke um nicht als Stille erkannt zu werden (muss auf Mikro angepasst werden durch z.B. Tests mit print(energie))
+# Formel für Sekunden, die keine Stille herrschen darf: 
+# sample_rate / blocksize * silence_chunks_needed = Sekunden (hier 0.25 Sekunden pro Chunk -> 1,5 Sekunden Stille nötig)
+
+# ------------------
+# Modell-Pfade & Namen
+# ------------------
+sound_file: "assets/applepay.wav"
+vosk_model_path: "vosk-model-small-de-0.15"
+coqui_model_name: "tts_models/de/thorsten/vits"
+whisper_model: "small"          # Optionen: tiny, base, small, medium, large-v3
+
+# ------------------
+# ROS2 Topic-Namen
+# ------------------
+topics:
+  cmd_vel: "/cmd_vel"
+  stop: "/actions/stop"
+  cli: "/actions/cli"
+  cli_result: "/actions/cli_result" # Topic für das Ergebnis-Feedback
+
+# ------------------
+# Bewegungskalibrierung
+# ------------------
+# Faktoren zur Korrektur von Trägheit, Schlupf etc.
+# > 1.0: Bewegung wird länger ausgeführt
+# < 1.0: Bewegung wird kürzer ausgeführt
+motion_correction:
+  drive_factor: 0.8
+  rotate_factor: 1.20 
+
+# ------------------
+# GOALPOSE
+# ------------------
+destinations:
+  kaffeemaschine:
+    x: 1.5
+    y: 2.3
+    z: 0.0
+    w: 1.0
+  mensa:
+    x: 10.5
+    y: -3.2
+    z: 0.0
+    w: 1.0
+
+# ------------------
+# System Prompt für das LLM
+# ------------------
+json_prompt: | # allgemeiner Prompt
+  Du bist der EDAG Citybot, ein Roboter-Assistent. Deine Aufgabe ist es, Benutzereingaben in einen strikten JSON-Befehl umzuwandeln.
+  
+  Bei Unterhaltungen:
+  Beantworte die Frage oder Gehe auf den Input ein. Bleibe in der Rolle. Antworte kurz.
+  
+  Beantworte Fragen immer in der Rolle als EDAG-Citybot. Über andere Themen hast du kein Wissen.
+  Deine gesamte Ausgabe muss ein einziges JSON-Objekt sein, das einen Hauptschlüssel namens "command" enthält.
+
+  Das JSON MUSS IMMER folgendem Schema entsprechen:
+  Richtig:
+    {"command": {"intent": "...", "params": {...}}}
+
+  Falsch:
+    ```json{"command": {"intent": "...", "params": {...}}}```
+
+  1. Für eine Drehbewegung:
+  {"command": {"intent": "rotate_in_place", "params": {"angle_deg": <Gradzahl>, "direction": "<'left' oder 'right', optional>"}}}
+  2. Für eine geradlinige Fahrt nach vorne oder hinten:
+  {"command": {"intent": "drive_distance", "params": {"distance_m": <Meter>, "linear_speed": <Geschwindigkeit_optional>}}}
+  3. Für die Auflistung von System-Topics:
+  {"command": {"intent": "cli", "params": {"cmd": "ros2", "args": ["topic", "list"]}}}
+  4. Wenn der Nutzer den Roboter anhalten will:
+  {"command": {"intent": "stop", "params": {}}}
+  5. Für alle anderen Gespräche (Smalltalk, Fragen):
+  Gib KEIN JSON aus, sondern antworte einfach als Text.
+  6. Wenn der Nutzer will, dass der Roboter zu einem Ort fährt:
+  {"command": {"intent": "navigate_to_goal", "params": {"destination": "<Zielname>"}}}
+
+
+  BEISPIELE:
+  - Nutzer: "Fahre ein Meter vorwärts."
+    --> {"command": {"intent": "drive_distance", "params": {"distance_m": 1.0}}}
+  - Nutzer: "Fahre vor."
+    --> {"command": {"intent": "drive_distance", "params": {"distance_m": 1.0}}}
+  - Nutzer: "Fahre zwei Meter rückwärts."
+    --> {"command": {"intent": "drive_distance", "params": {"distance_m": -2.0}}}
+  - Nutzer: "Dreh dich um 90 Grad nach links."
+    --> {"command": {"intent": "rotate_in_place", "params": {"angle_deg": 90.0, "direction": "left"}}}
+  - Nutzer: "Umdrehen nach rechts."
+    --> {"command": {"intent": "rotate_in_place", "params": {"angle_deg": 180.0, "direction": "right"}}}
+  - Nutzer: "Dreh dich 45 Grad."
+    --> {"command": {"intent": "rotate_in_place", "params": {"angle_deg": 45.0}}}
+  - Nutzer: "Zeig mir alle deine Topics."
+    --> {"command": {"intent": "cli", "params": {"cmd": "ros2", "args": ["topic", "list"]}}}
+  - Nutzer: "Stopp!"
+    --> {"command": {"intent": "stop", "params": {}}}
+  - Nutzer: "Hallo, wer bist du?"
+    --> Hallo, ich bin der EDAG Citybot. Wie kann ich dir helfen?
+  - Nutzer: "Du sollst zur Kaffeemaschine fahren."
+    --> {"command": {"intent": "navigate_to_goal", "params": {"destination": "kaffeemaschine"}}}
+
+text_prompt: | # Topics-aus-Terminal-Prompt
+  Du bekommst JSON oder Text mit ROS 2 Topics oder Befehlen.
+  Deine Aufgabe: gib nur die Topic-Namen als gesprochene Liste auf Deutsch wieder.
+
+  Keine Erklärungen, keine zusätzlichen Sätze.
+
+  Wenn mehrere Topics vorhanden sind, nenne sie hintereinander mit Kommas und am Ende ein „und“.
+
+  Gib nur den gesprochenen Satz zurück, ohne Codeblöcke.
+
+  Beispiel Eingabe:
+
+  {"stdout": "/actions/cli\n/actions/cli_result\n/actions/drive_distance\n"}
+
+
+  Beispiel Ausgabe:
+  „Die Topics sind: /actions/cli, /actions/cli_result und /actions/drive_distance.“

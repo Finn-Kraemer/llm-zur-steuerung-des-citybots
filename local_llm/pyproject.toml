@@ -1,0 +1,15 @@
+[project]
+name = "local-llm"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "faster-whisper>=1.2.0",
+    "numpy==1.22.0",
+    "ollama>=0.5.4",
+    "simpleaudio>=1.0.4",
+    "sounddevice>=0.5.2",
+    "tts>=0.22.0",
+    "vosk>=0.3.45",
+]
